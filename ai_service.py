@@ -1,10 +1,14 @@
-# ai_service.py
+import os
 import json
 from google import genai
 from google.genai import types
+from dotenv import load_dotenv
 
-# Inicializa el cliente de GenAI
-client = genai.Client(api_key="AIzaSyCm6Tyx0oBrsmv9fiX9lssz94SV8_oOXLQ")
+# Carga las variables del archivo .env (útil en local)
+load_dotenv()
+
+# Inicializa el cliente de GenAI cogiendo la API Key del entorno
+client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 
 def procesar_articulo_con_ia(titulo, contenido):
@@ -44,7 +48,7 @@ def procesar_articulo_con_ia(titulo, contenido):
     try:
         print("[*] Analizando artículo con IA (Gemini)...")
         response = client.models.generate_content(
-            model='gemini-3.6-flash',
+            model='gemini-2.5-flash',
             contents=prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",

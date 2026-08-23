@@ -3,9 +3,14 @@ import re
 import requests
 from io import BytesIO
 from ai_service import procesar_articulo_con_ia
+import os
+from dotenv import load_dotenv
 
-API_URL = "http://localhost:8080/api/galeria"
-ARTICULOS_API_URL = "http://localhost:8080/api/articulos"
+# Carga las variables del archivo .env al entorno local
+load_dotenv()
+
+API_URL = os.getenv("API_URL")
+ARTICULOS_API_URL = os.getenv("ARTICULOS_API_URL")
 
 
 def obtener_imagenes_existentes():
