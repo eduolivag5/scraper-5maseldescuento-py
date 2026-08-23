@@ -73,9 +73,9 @@ def extraer_detalle_articulo(driver, url_noticia):
 
 def extraer_todas_las_noticias(url_objetivo):
     options = Options()
-    options.add_argument("--start-maximized")
-    # Opcional: si quieres que vaya el doble de rápido sin ver el navegador, descomenta la siguiente línea:
-    # options.add_argument("--headless=new")
+    options.add_argument("--headless=new")  # Obligatorio para entornos de servidor sin pantalla
+    options.add_argument("--no-sandbox")  # Obligatorio en Docker para evitar problemas de permisos de seguridad
+    options.add_argument("--disable-dev-shm-usage")  # Evita problemas de memoria compartida en contenedores Linux
 
     service = Service(ChromeDriverManager().install())
     driver = webdriver.Chrome(service=service, options=options)
