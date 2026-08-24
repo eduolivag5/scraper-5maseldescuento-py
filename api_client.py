@@ -40,12 +40,18 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
 
     try:
         print(f"[*] Descargando imagen para subir a la API: {url_imagen}")
-        response_img = requests.get(url_imagen, stream=True)
+        response_img = requests.get(url_imagen, stream=True, timeout=10)
         if response_img.status_code != 200:
             print(f"[!] No se pudo descargar la imagen desde la web.")
             return None
 
-        nombre_archivo = url_imagen.split("/")[-1]
+        # Limpiamos la URL de parámetros extra (ej: ?resize=...) y sacamos el nombre limpio
+        url_limpia = url_imagen.split("?")[0]
+        nombre_archivo = url_limpia.split("/")[-1]
+
+        # Si por lo que sea el nombre viene vacío o sin extensión, le ponemos uno por defecto
+        if not nombre_archivo or "." not in nombre_archivo:
+            nombre_archivo = "imagen_noticia.jpg"
 
         files = {
             'file': (nombre_archivo, BytesIO(response_img.content), 'image/jpeg')
@@ -62,13 +68,13 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
             print("[*] ¡Imagen subida y guardada con éxito en la API!")
             return response_post.json()
         else:
-            print(f"[!] Error al subir la imagen a la API. Código HTTP: {response_post.status_code}")
+            print(
+                f"[!] Error al subir la imagen a la API. Código HTTP: {response_post.status_code} - Respuesta: {response_post.text}")
 
     except Exception as e:
         print(f"[!] Excepción durante el proceso de subida de imagen: {e}")
 
     return None
-
 
 def generar_slug(texto_o_url):
     """Genera un slug válido a partir de la URL o del título."""
