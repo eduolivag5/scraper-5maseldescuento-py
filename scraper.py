@@ -1,19 +1,20 @@
 # scraper.py
-from selenium import webdriver
-from selenium.webdriver.chrome.service import Service
-from selenium.webdriver.chrome.options import Options
-from webdriver_manager.chrome import ChromeDriverManager
-from selenium.webdriver.common.by import By
-from selenium.webdriver.support.ui import WebDriverWait
-from selenium.webdriver.support import expected_conditions as EC
+import requests
+from bs4 import BeautifulSoup
+from urllib.parse import urljoin
 
 
-def extraer_imagen_alta_resolucion(elemento_img):
-    srcset = elemento_img.get_attribute("srcset")
+def extraer_imagen_alta_resolucion(elemento_img, url_base):
+    if not elemento_img:
+        return ""
+
+    srcset = elemento_img.get("srcset")
+    src = elemento_img.get("src", "")
+
+    mejor_url = src
     if srcset:
         opciones = srcset.split(",")
         max_ancho = 0
-        mejor_url = elemento_img.get_attribute("src")
         for opcion in opciones:
             partes = opcion.strip().split(" ")
             if len(partes) == 2:
@@ -24,23 +25,28 @@ def extraer_imagen_alta_resolucion(elemento_img):
                         mejor_url = partes[0]
                 except ValueError:
                     continue
-        return mejor_url
-    return elemento_img.get_attribute("src")
+
+    # Asegurar que la URL sea absoluta si viene en ruta relativa
+    return urljoin(url_base, mejor_url)
 
 
 def convertir_a_markdown(contenedor_texto):
+    if not contenedor_texto:
+        return ""
+
     lineas_markdown = []
-    elementos = contenedor_texto.find_elements(By.CSS_SELECTOR, "p, blockquote")
+    elementos = contenedor_texto.select("p, blockquote")
     citados_procesados = set()
 
     for el in elementos:
-        tag = el.tag_name.lower()
-        texto = el.text.strip()
+        tag = el.name.lower()
+        texto = el.get_text(strip=True)
         if not texto:
             continue
+
         if tag == "blockquote":
-            for p in el.find_elements(By.TAG_NAME, "p"):
-                citados_procesados.add(p.text.strip())
+            for p in el.select("p"):
+                citados_procesados.add(p.get_text(strip=True))
             lineas_citadas = [f"> {linea.strip()}" for linea in texto.split("\n") if linea.strip()]
             lineas_markdown.append("\n".join(lineas_citadas) + "\n")
         elif tag == "p":
@@ -51,84 +57,78 @@ def convertir_a_markdown(contenedor_texto):
     return "\n".join(lineas_markdown)
 
 
-def extraer_detalle_articulo(driver, url_noticia):
+def extraer_detalle_articulo(soup_detalle, url_noticia):
     detalle = {"imagen": "", "contenido": ""}
     try:
-        driver.get(url_noticia)
-        # Espera explícita hasta que cargue el contenedor del artículo (máximo 10 segundos, pero avanza al instante si carga antes)
-        wait = WebDriverWait(driver, 10)
-        section_contenido = wait.until(
-            EC.presence_of_element_located((By.CSS_SELECTOR, "section.contenido.contenido-noticia-single"))
-        )
+        section_contenido = soup_detalle.select_one("section.contenido.contenido-noticia-single")
+        if not section_contenido:
+            return detalle
 
-        img_elemento = section_contenido.find_element(By.TAG_NAME, "img")
-        detalle["imagen"] = extraer_imagen_alta_resolucion(img_elemento)
+        img_elemento = section_contenido.select_one("img")
+        detalle["imagen"] = extraer_imagen_alta_resolucion(img_elemento, url_noticia)
 
-        div_texto_single = section_contenido.find_element(By.CSS_SELECTOR, "div.contenido-texto-single")
+        div_texto_single = section_contenido.select_one("div.contenido-texto-single")
         detalle["contenido"] = convertir_a_markdown(div_texto_single)
     except Exception as e:
         print(f"[!] Error al extraer detalle de {url_noticia}: {e}")
     return detalle
 
 
+def obtener_soup_pagina(url):
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+    }
+    response = requests.get(url, headers=headers, timeout=15)
+    response.raise_for_status()
+    return BeautifulSoup(response.text, 'html.parser')
+
+
 def extraer_todas_las_noticias(url_objetivo):
-    options = Options()
-    options.add_argument("--headless=new")  # Obligatorio para entornos de servidor sin pantalla
-    options.add_argument("--no-sandbox")  # Obligatorio en Docker para evitar problemas de permisos de seguridad
-    options.add_argument("--disable-dev-shm-usage")  # Evita problemas de memoria compartida en contenedores Linux
-
-    #service = Service(ChromeDriverManager().install())
-    #driver = webdriver.Chrome(service=service, options=options)
-    driver = webdriver.Chrome(options=options)
-
     resultado_global = {"principal": {}, "listado": []}
-    wait = WebDriverWait(driver, 10)
 
     try:
         print(f"[*] Navegando a la portada: {url_objetivo}")
-        driver.get(url_objetivo)
+        soup = obtener_soup_pagina(url_objetivo)
 
-        # 1. Recoger enlaces y títulos de la portada PRIMERO (sin navegar todavía)
+        # 1. Recoger enlaces y títulos de la portada
         print("[*] Mapeando enlaces de la página principal...")
 
         # Artículo principal
         url_principal, titulo_principal = "", ""
-        try:
-            contenedor_principal = wait.until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "div.principal"))
-            )
-            noticia_portada = contenedor_principal.find_element(By.CSS_SELECTOR, "div.noticia-portada")
-            url_principal = noticia_portada.find_element(By.TAG_NAME, "a").get_attribute("href")
-            titulo_principal = noticia_portada.find_element(By.CSS_SELECTOR, "div.titulos h2").text
-        except Exception as e:
-            print(f"[!] No se pudo capturar el principal en fase de mapeo: {e}")
+        contenedor_principal = soup.select_one("div.principal")
+        if contenedor_principal:
+            noticia_portada = contenedor_principal.select_one("div.noticia-portada")
+            if noticia_portada:
+                a_tag = noticia_portada.select_one("a")
+                h2_tag = noticia_portada.select_one("div.titulos h2")
+                if a_tag and h2_tag:
+                    url_principal = urljoin(url_objetivo, a_tag.get("href"))
+                    titulo_principal = h2_tag.get_text(strip=True)
 
         # Listado de noticias
         datos_preliminares = []
-        try:
-            contenedor_listado = wait.until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "div.listado-noticias"))
-            )
-            elementos_noticias = contenedor_listado.find_elements(By.CSS_SELECTOR, "div[class*='noticia-listado']")
-
+        contenedor_listado = soup.select_one("div.listado-noticias")
+        if contenedor_listado:
+            elementos_noticias = contenedor_listado.select("div[class*='noticia-listado']")
             for item in elementos_noticias:
                 try:
-                    enlace_elem = item.find_element(By.TAG_NAME, "a")
-                    datos_preliminares.append({
-                        "titulo": enlace_elem.find_element(By.TAG_NAME, "h2").text,
-                        "enlace": enlace_elem.get_attribute("href")
-                    })
+                    enlace_elem = item.select_one("a")
+                    h2_elem = enlace_elem.select_one("h2") if enlace_elem else None
+                    if enlace_elem and h2_elem:
+                        datos_preliminares.append({
+                            "titulo": h2_elem.get_text(strip=True),
+                            "enlace": urljoin(url_objetivo, enlace_elem.get("href"))
+                        })
                 except:
                     continue
-        except Exception as e:
-            print(f"[!] No se pudo capturar el listado: {e}")
 
         print(f"[*] Mapeo completado. Se procesarán 1 principal y {len(datos_preliminares)} noticias del listado.")
 
         # 2. Procesar Artículo Principal
         if url_principal:
             print(f"[*] Procesando Principal: '{titulo_principal}'")
-            detalle = extraer_detalle_articulo(driver, url_principal)
+            soup_detalle = obtener_soup_pagina(url_principal)
+            detalle = extraer_detalle_articulo(soup_detalle, url_principal)
             resultado_global["principal"] = {
                 "titulo": titulo_principal,
                 "enlace": url_principal,
@@ -136,10 +136,11 @@ def extraer_todas_las_noticias(url_objetivo):
                 "contenido": detalle["contenido"]
             }
 
-        # 3. Procesar Listado de Noticias de forma secuencial rápida
+        # 3. Procesar Listado de Noticias de forma secuencial
         for noticia in datos_preliminares:
             print(f"[*] Procesando listado: '{noticia['titulo']}'")
-            detalle = extraer_detalle_articulo(driver, noticia['enlace'])
+            soup_detalle = obtener_soup_pagina(noticia['enlace'])
+            detalle = extraer_detalle_articulo(soup_detalle, noticia['enlace'])
             resultado_global["listado"].append({
                 "titulo": noticia['titulo'],
                 "enlace": noticia['enlace'],
@@ -149,7 +150,5 @@ def extraer_todas_las_noticias(url_objetivo):
 
     except Exception as e:
         print(f"[!] Error general: {e}")
-    finally:
-        driver.quit()
 
     return resultado_global
