@@ -77,8 +77,9 @@ def extraer_todas_las_noticias(url_objetivo):
     options.add_argument("--no-sandbox")  # Obligatorio en Docker para evitar problemas de permisos de seguridad
     options.add_argument("--disable-dev-shm-usage")  # Evita problemas de memoria compartida en contenedores Linux
 
-    service = Service(ChromeDriverManager().install())
-    driver = webdriver.Chrome(service=service, options=options)
+    #service = Service(ChromeDriverManager().install())
+    #driver = webdriver.Chrome(service=service, options=options)
+    driver = webdriver.Chrome(options=options)
 
     resultado_global = {"principal": {}, "listado": []}
     wait = WebDriverWait(driver, 10)
