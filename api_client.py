@@ -18,7 +18,13 @@ def obtener_imagenes_existentes():
     try:
         response = requests.get(API_URL)
         if response.status_code == 200:
-            return response.json()
+            res_json = response.json()
+            # Si la API devuelve un ApiResponse, la lista real está dentro de "data"
+            if isinstance(res_json, dict) and "data" in res_json:
+                return res_json.get("data", [])
+            # Si por el contrario devuelve directamente una lista plana
+            elif isinstance(res_json, list):
+                return res_json
     except Exception as e:
         print(f"[!] Error al conectar con la API para listar imágenes: {e}")
     return []
@@ -27,14 +33,14 @@ def obtener_imagenes_existentes():
 def subir_imagen_a_api(url_imagen, nombre_articulo):
     """
     Verifica si la imagen ya existe por su URL. Si no existe, la descarga
-    y la sube a la API de Spring Boot. Devuelve la información de la imagen guardada.
+    y la sube a la API de Spring Boot. Devuelve siempre el diccionario con los datos de la imagen (incluyendo su 'id').
     """
     if not url_imagen:
         return None
 
     imagenes_registradas = obtener_imagenes_existentes()
     for img in imagenes_registradas:
-        if img.get("url") == url_imagen or url_imagen in img.get("url", ""):
+        if isinstance(img, dict) and (img.get("url") == url_imagen or url_imagen in img.get("url", "")):
             print(f"[*] La imagen ya existe en la API (ID: {img.get('id')}). No se vuelve a subir.")
             return img
 
@@ -45,11 +51,8 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
             print(f"[!] No se pudo descargar la imagen desde la web.")
             return None
 
-        # Limpiamos la URL de parámetros extra (ej: ?resize=...) y sacamos el nombre limpio
         url_limpia = url_imagen.split("?")[0]
         nombre_archivo = url_limpia.split("/")[-1]
-
-        # Si por lo que sea el nombre viene vacío o sin extensión, le ponemos uno por defecto
         if not nombre_archivo or "." not in nombre_archivo:
             nombre_archivo = "imagen_noticia.jpg"
 
@@ -66,7 +69,14 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
 
         if response_post.status_code == 200:
             print("[*] ¡Imagen subida y guardada con éxito en la API!")
-            return response_post.json()
+            res_json = response_post.json()
+
+            # Extraemos el objeto real si viene envuelto en el ApiResponse de la API
+            if isinstance(res_json, dict):
+                if "data" in res_json and res_json.get("data"):
+                    return res_json.get("data")
+                return res_json  # Por si devuelve el objeto plano directamente
+            return None
         else:
             print(
                 f"[!] Error al subir la imagen a la API. Código HTTP: {response_post.status_code} - Respuesta: {response_post.text}")
@@ -75,7 +85,6 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
         print(f"[!] Excepción durante el proceso de subida de imagen: {e}")
 
     return None
-
 def generar_slug(texto_o_url):
     """Genera un slug válido a partir de la URL o del título."""
     if not texto_o_url:
