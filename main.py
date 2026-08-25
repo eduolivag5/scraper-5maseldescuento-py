@@ -17,9 +17,18 @@ def procesar_y_guardar_noticia(item):
     imagen_id = None
     if url_imagen:
         imagen_guardada = subir_imagen_a_api(url_imagen, titulo)
-        # Ahora comprobamos si recibimos el diccionario y extraemos el 'id' de forma segura
+
+        # Depuración rápida por si necesitas ver qué está devolviendo exactamente:
+        # print("RESPUESTA RECIBIDA:", type(imagen_guardada), imagen_guardada)
+
         if isinstance(imagen_guardada, dict):
-            imagen_id = imagen_guardada.get("id")
+            # Caso A: Viene envuelto en el ApiResponse (la imagen está en 'data')
+            if "data" in imagen_guardada and isinstance(imagen_guardada["data"], dict):
+                imagen_id = imagen_guardada["data"].get("id")
+
+            # Caso B: La API devuelve directamente el objeto de la imagen con su 'id'
+            elif "id" in imagen_guardada:
+                imagen_id = imagen_guardada.get("id")
 
     # 2. Subir el artículo enlazándolo con el ID de la imagen
     if imagen_id:

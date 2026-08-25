@@ -76,8 +76,11 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
             # Extraemos el objeto imagen con seguridad de la estructura ApiResponse
             if isinstance(res_json_img, dict):
                 data_obj = res_json_img.get("data")
-                if isinstance(data_obj, dict):
+
+                # Si 'data' es un diccionario O una lista, lo devolvemos directamente
+                if isinstance(data_obj, (dict, list)):
                     return data_obj
+
                 if "id" in res_json_img:
                     return res_json_img
 
