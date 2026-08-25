@@ -21,7 +21,8 @@ def obtener_imagenes_existentes():
             res_json = response.json()
             # Si la API devuelve un ApiResponse, la lista real está dentro de "data"
             if isinstance(res_json, dict) and "data" in res_json:
-                return res_json.get("data", [])
+                data = res_json.get("data")
+                return data if isinstance(data, list) else []
             # Si por el contrario devuelve directamente una lista plana
             elif isinstance(res_json, list):
                 return res_json
@@ -33,7 +34,7 @@ def obtener_imagenes_existentes():
 def subir_imagen_a_api(url_imagen, nombre_articulo):
     """
     Verifica si la imagen ya existe por su URL. Si no existe, la descarga
-    y la sube a la API de Spring Boot. Devuelve siempre el diccionario con los datos de la imagen (incluyendo su 'id').
+    y la sube a la API de Spring Boot. Devuelve directamente el diccionario completo de la imagen (o el objeto guardado).
     """
     if not url_imagen:
         return None
@@ -41,7 +42,8 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
     imagenes_registradas = obtener_imagenes_existentes()
     for img in imagenes_registradas:
         if isinstance(img, dict) and (img.get("url") == url_imagen or url_imagen in img.get("url", "")):
-            print(f"[*] La imagen ya existe en la API (ID: {img.get('id')}). No se vuelve a subir.")
+            img_id = img.get("id")
+            print(f"[*] La imagen ya existe en la API (ID: {img_id}). No se vuelve a subir.")
             return img
 
     try:
@@ -65,26 +67,31 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
         }
 
         print(f"[*] Subiendo imagen a la API ({API_URL})...")
-        response_post = requests.post(API_URL, files=files, data=data)
+        response_post_img = requests.post(API_URL, files=files, data=data)
 
-        if response_post.status_code == 200:
+        if response_post_img.status_code == 200:
             print("[*] ¡Imagen subida y guardada con éxito en la API!")
-            res_json = response_post.json()
+            res_json_img = response_post_img.json()
 
-            # Extraemos el objeto real si viene envuelto en el ApiResponse de la API
-            if isinstance(res_json, dict):
-                if "data" in res_json and res_json.get("data"):
-                    return res_json.get("data")
-                return res_json  # Por si devuelve el objeto plano directamente
+            # Extraemos el objeto imagen con seguridad de la estructura ApiResponse
+            if isinstance(res_json_img, dict):
+                data_obj = res_json_img.get("data")
+                if isinstance(data_obj, dict):
+                    return data_obj
+                if "id" in res_json_img:
+                    return res_json_img
+
+            print(f"[!] La respuesta de la subida de imagen no tiene un formato reconocido: {res_json_img}")
             return None
         else:
             print(
-                f"[!] Error al subir la imagen a la API. Código HTTP: {response_post.status_code} - Respuesta: {response_post.text}")
+                f"[!] Error al subir la imagen a la API. Código HTTP: {response_post_img.status_code} - Respuesta: {response_post_img.text}")
 
     except Exception as e:
         print(f"[!] Excepción durante el proceso de subida de imagen: {e}")
 
     return None
+
 def generar_slug(texto_o_url):
     """Genera un slug válido a partir de la URL o del título."""
     if not texto_o_url:

@@ -17,7 +17,8 @@ def procesar_y_guardar_noticia(item):
     imagen_id = None
     if url_imagen:
         imagen_guardada = subir_imagen_a_api(url_imagen, titulo)
-        if imagen_guardada:
+        # Ahora comprobamos si recibimos el diccionario y extraemos el 'id' de forma segura
+        if isinstance(imagen_guardada, dict):
             imagen_id = imagen_guardada.get("id")
 
     # 2. Subir el artículo enlazándolo con el ID de la imagen
