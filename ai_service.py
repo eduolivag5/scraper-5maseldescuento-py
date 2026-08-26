@@ -1,20 +1,19 @@
 import os
 import json
+import time
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 
-# Carga las variables del archivo .env (útil en local)
 load_dotenv()
 
-# Inicializa el cliente de GenAI cogiendo la API Key del entorno
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 
 def procesar_articulo_con_ia(titulo, contenido):
     """
-    Utiliza Gemini para generar un resumen, seleccionar la categoría exacta de la base de datos
-    (priorizando 'Opinión' si el título lo indica) y determinar si es noticia principal o secundaria.
+    Utiliza Gemini para generar un resumen y clasificar el artículo,
+    incluyendo un pequeño respiro para evitar límites de tokens/peticiones.
     """
     if not contenido:
         return {
@@ -45,39 +44,52 @@ def procesar_articulo_con_ia(titulo, contenido):
     - "es_portada": Un valor booleano (`true` o `false`). Pon `true` si consideras que es una noticia principal, destacada o de portada, y `false` si es secundaria.
     """
 
-    try:
-        print("[*] Analizando artículo con IA (Gemini)...")
-        response = client.models.generate_content(
-            model='gemini-2.5-flash',
-            contents=prompt,
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                temperature=0.2,
-            ),
-        )
+    # Intentar hasta 3 veces si hay saturación de la API
+    max_reintentos = 3
+    for intento in range(max_reintentos):
+        try:
+            print(f"[*] Analizando artículo con IA (Gemini)... Intento {intento + 1}")
+            response = client.models.generate_content(
+                model='gemini-3.6-flash',
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    temperature=0.2,
+                ),
+            )
 
-        resultado = json.loads(response.text)
+            resultado = json.loads(response.text)
 
-        # Validar que la categoría esté entre las permitidas (1 a 5)
-        categoria_id = int(resultado.get("categoria_id", 1))
-        if categoria_id not in [1, 2, 3, 4, 5]:
-            categoria_id = 1
+            categoria_id = int(resultado.get("categoria_id", 1))
+            if categoria_id not in [1, 2, 3, 4, 5]:
+                categoria_id = 1
 
-        es_portada = resultado.get("es_portada", False)
-        tipo_articulo_id = 1 if es_portada else 2
+            es_portada = resultado.get("es_portada", False)
+            tipo_articulo_id = 1 if es_portada else 2
 
-        return {
-            "resumen": resultado.get("resumen", "Resumen no disponible."),
-            "categoria_id": categoria_id,
-            "tipo_articulo_id": tipo_articulo_id
-        }
+            # ⏱️ Pausa corta de cortesía (2 segundos) tras cada llamada exitosa para espaciar las peticiones
+            time.sleep(2)
 
-    except Exception as e:
-        print(f"[!] Error al procesar con la IA, usando valores por defecto: {e}")
-        texto_plano = contenido.replace(">", "").strip()
-        resumen_fallback = (texto_plano[:177] + "...") if len(texto_plano) > 180 else texto_plano
-        return {
-            "resumen": resumen_fallback,
-            "categoria_id": 1,
-            "tipo_articulo_id": 2
-        }
+            return {
+                "resumen": resultado.get("resumen", "Resumen no disponible."),
+                "categoria_id": categoria_id,
+                "tipo_articulo_id": tipo_articulo_id
+            }
+
+        except Exception as e:
+            print(f"[!] Advertencia en intento {intento + 1}: {e}")
+            if intento < max_reintentos - 1:
+                tiempo_espera = (intento + 1) * 5  # Espera progresiva: 5s, luego 10s...
+                print(f"[*] Esperando {tiempo_espera} segundos antes de reintentar por saturación...")
+                time.sleep(tiempo_espera)
+            else:
+                print(f"[!] Error definitivo al procesar con la IA, usando valores por defecto.")
+
+    # Fallback si fallan todos los reintentos
+    texto_plano = contenido.replace(">", "").strip()
+    resumen_fallback = (texto_plano[:177] + "...") if len(texto_plano) > 180 else texto_plano
+    return {
+        "resumen": resumen_fallback,
+        "categoria_id": 1,
+        "tipo_articulo_id": 2
+    }

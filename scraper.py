@@ -2,6 +2,7 @@
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
+from models import Noticia, ResultadoScraping
 
 
 def extraer_imagen_alta_resolucion(elemento_img, url_base):
@@ -83,17 +84,14 @@ def obtener_soup_pagina(url):
     return BeautifulSoup(response.text, 'html.parser')
 
 
-def extraer_todas_las_noticias(url_objetivo):
-    resultado_global = {"principal": {}, "listado": []}
+def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
+    resultado_global = ResultadoScraping()
 
     try:
         print(f"[*] Navegando a la portada: {url_objetivo}")
         soup = obtener_soup_pagina(url_objetivo)
 
-        # 1. Recoger enlaces y títulos de la portada
-        print("[*] Mapeando enlaces de la página principal...")
-
-        # Artículo principal
+        # 1. Artículo principal
         url_principal, titulo_principal = "", ""
         contenedor_principal = soup.select_one("div.principal")
         if contenedor_principal:
@@ -105,7 +103,7 @@ def extraer_todas_las_noticias(url_objetivo):
                     url_principal = urljoin(url_objetivo, a_tag.get("href"))
                     titulo_principal = h2_tag.get_text(strip=True)
 
-        # Listado de noticias
+        # 2. Listado de noticias preliminares
         datos_preliminares = []
         contenedor_listado = soup.select_one("div.listado-noticias")
         if contenedor_listado:
@@ -122,31 +120,31 @@ def extraer_todas_las_noticias(url_objetivo):
                 except:
                     continue
 
-        print(f"[*] Mapeo completado. Se procesarán 1 principal y {len(datos_preliminares)} noticias del listado.")
-
-        # 2. Procesar Artículo Principal
+        # Procesar Principal utilizando clases y notación de punto
         if url_principal:
             print(f"[*] Procesando Principal: '{titulo_principal}'")
             soup_detalle = obtener_soup_pagina(url_principal)
             detalle = extraer_detalle_articulo(soup_detalle, url_principal)
-            resultado_global["principal"] = {
-                "titulo": titulo_principal,
-                "enlace": url_principal,
-                "imagen": detalle["imagen"],
-                "contenido": detalle["contenido"]
-            }
+            resultado_global.principal = Noticia(
+                titulo=titulo_principal,
+                enlace=url_principal,
+                imagen=detalle["imagen"],
+                contenido=detalle["contenido"]
+            )
 
-        # 3. Procesar Listado de Noticias de forma secuencial
+        # Procesar Listado
         for noticia in datos_preliminares:
             print(f"[*] Procesando listado: '{noticia['titulo']}'")
             soup_detalle = obtener_soup_pagina(noticia['enlace'])
             detalle = extraer_detalle_articulo(soup_detalle, noticia['enlace'])
-            resultado_global["listado"].append({
-                "titulo": noticia['titulo'],
-                "enlace": noticia['enlace'],
-                "imagen": detalle["imagen"],
-                "contenido": detalle["contenido"]
-            })
+
+            articulo_obj = Noticia(
+                titulo=noticia['titulo'],
+                enlace=noticia['enlace'],
+                imagen=detalle["imagen"],
+                contenido=detalle["contenido"]
+            )
+            resultado_global.listado.append(articulo_obj)
 
     except Exception as e:
         print(f"[!] Error general: {e}")
