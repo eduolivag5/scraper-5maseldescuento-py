@@ -1,4 +1,3 @@
-# scraper.py
 import requests
 from bs4 import BeautifulSoup
 from urllib.parse import urljoin
@@ -27,7 +26,6 @@ def extraer_imagen_alta_resolucion(elemento_img, url_base):
                 except ValueError:
                     continue
 
-    # Asegurar que la URL sea absoluta si viene en ruta relativa
     return urljoin(url_base, mejor_url)
 
 
@@ -71,7 +69,7 @@ def extraer_detalle_articulo(soup_detalle, url_noticia):
         div_texto_single = section_contenido.select_one("div.contenido-texto-single")
         detalle["contenido"] = convertir_a_markdown(div_texto_single)
     except Exception as e:
-        print(f"[!] Error al extraer detalle de {url_noticia}: {e}")
+        pass
     return detalle
 
 
@@ -88,10 +86,8 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
     resultado_global = ResultadoScraping()
 
     try:
-        print(f"[*] Navegando a la portada: {url_objetivo}")
         soup = obtener_soup_pagina(url_objetivo)
 
-        # 1. Artículo principal
         url_principal, titulo_principal = "", ""
         contenedor_principal = soup.select_one("div.principal")
         if contenedor_principal:
@@ -103,7 +99,6 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
                     url_principal = urljoin(url_objetivo, a_tag.get("href"))
                     titulo_principal = h2_tag.get_text(strip=True)
 
-        # 2. Listado de noticias preliminares
         datos_preliminares = []
         contenedor_listado = soup.select_one("div.listado-noticias")
         if contenedor_listado:
@@ -120,9 +115,7 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
                 except:
                     continue
 
-        # Procesar Principal utilizando clases y notación de punto
         if url_principal:
-            print(f"[*] Procesando Principal: '{titulo_principal}'")
             soup_detalle = obtener_soup_pagina(url_principal)
             detalle = extraer_detalle_articulo(soup_detalle, url_principal)
             resultado_global.principal = Noticia(
@@ -132,9 +125,7 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
                 contenido=detalle["contenido"]
             )
 
-        # Procesar Listado
         for noticia in datos_preliminares:
-            print(f"[*] Procesando listado: '{noticia['titulo']}'")
             soup_detalle = obtener_soup_pagina(noticia['enlace'])
             detalle = extraer_detalle_articulo(soup_detalle, noticia['enlace'])
 
@@ -147,6 +138,6 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
             resultado_global.listado.append(articulo_obj)
 
     except Exception as e:
-        print(f"[!] Error general: {e}")
+        pass
 
     return resultado_global

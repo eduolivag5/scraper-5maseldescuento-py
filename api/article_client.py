@@ -5,7 +5,7 @@ from api.base_client import ARTICULOS_API_URL, generar_slug
 
 def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
     if not titulo or not contenido:
-        return None
+        return {"status": "error", "mensaje": "Título o contenido vacíos."}
 
     slug_generado = generar_slug(enlace_original)
     datos_ia = procesar_articulo_con_ia(titulo, contenido)
@@ -14,14 +14,13 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
         "titulo": titulo,
         "slug": slug_generado,
         "resumen": datos_ia["resumen"],
-        "contenido": contenido,
+        "contenido": datos_ia["contenido_reescrito"],  # <--- Usamos el contenido reescrito por la IA
         "publicado": True,
         "categoria": {"id": datos_ia["categoria_id"]},
         "tipoArticulo": {"id": datos_ia["tipo_articulo_id"]},
         "usuario": {"id": 1},
         "imagen": {"id": imagen_id} if imagen_id else None
     }
-
     # Verificar si el artículo ya existe mediante su slug
     articulo_existente = None
     try:
@@ -32,7 +31,7 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
             if isinstance(res_json, dict) and not res_json.get("error"):
                 articulo_existente = res_json.get("data")
     except Exception as e:
-        print(f"[!] Nota al consultar slug '{slug_generado}': {e}")
+        pass
 
     if articulo_existente:
         articulo_id = articulo_existente.get("id")
@@ -46,31 +45,23 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
         )
 
         if cambiado:
-            print(f"[*] Actualizando artículo existente (ID: {articulo_id})...")
             try:
                 response = requests.put(f"{ARTICULOS_API_URL}/{articulo_id}", json=payload)
                 if response.status_code == 200:
-                    print("[*] ¡Artículo actualizado con éxito!")
-                    res_json = response.json()
-                    return res_json.get("data") if isinstance(res_json, dict) and "data" in res_json else res_json
+                    return {"status": "actualizado", "data": response.json()}
+                else:
+                    return {"status": "error", "mensaje": f"HTTP {response.status_code}"}
             except Exception as e:
-                print(f"[!] Error al actualizar artículo: {e}")
+                return {"status": "error", "mensaje": str(e)}
         else:
-            print(f"[*] El artículo ya está actualizado (ID: {articulo_id}).")
-            return articulo_existente
-        return None
+            return {"status": "actualizado", "mensaje": "sin cambios necesarios"}
 
     # Crear nuevo artículo
     try:
-        print(f"[*] Guardando nuevo artículo: '{titulo}'...")
         response = requests.post(ARTICULOS_API_URL, json=payload)
         if response.status_code == 200:
-            print("[*] ¡Artículo guardado con éxito!")
-            res_json = response.json()
-            return res_json.get("data") if isinstance(res_json, dict) and "data" in res_json else res_json
+            return {"status": "añadido", "data": response.json()}
         else:
-            print(f"[!] Error al guardar artículo. HTTP: {response.status_code} - {response.text}")
+            return {"status": "error", "mensaje": f"HTTP {response.status_code} - {response.text}"}
     except Exception as e:
-        print(f"[!] Excepción al crear artículo: {e}")
-
-    return None
+        return {"status": "error", "mensaje": str(e)}

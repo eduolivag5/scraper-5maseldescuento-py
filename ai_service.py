@@ -1,23 +1,20 @@
 import os
 import json
 import time
-from google import genai
-from google.genai import types
 from dotenv import load_dotenv
+from mistralai.client import Mistral
 
 load_dotenv()
 
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+api_key = os.getenv("MISTRAL_API_KEY")
+client = Mistral(api_key=api_key)
 
 
 def procesar_articulo_con_ia(titulo, contenido):
-    """
-    Utiliza Gemini para generar un resumen y clasificar el artículo,
-    incluyendo un pequeño respiro para evitar límites de tokens/peticiones.
-    """
     if not contenido:
         return {
             "resumen": "Resumen no disponible.",
+            "contenido_reescrito": "",
             "categoria_id": 1,
             "tipo_articulo_id": 2
         }
@@ -28,68 +25,62 @@ def procesar_articulo_con_ia(titulo, contenido):
     Título: {titulo}
     Contenido: {contenido}
 
-    Debes clasificar el artículo eligiendo estrictamente una de las siguientes categorías disponibles según su ID numérico:
-    - 1: Fútbol
-    - 2: Planea Energía
-    - 3: Otros deportes
-    - 4: Opinión
-    - 5: Circuito Provincial
+    Debes realizar tres tareas:
+    1. **Resumen**: Un resumen conciso, profesional y atractivo del contenido que no supere los 180 caracteres.
+    2. **Corrección y Reescritura**: Primero, corrige exhaustivamente todos los posibles errores gramaticales, ortográficos y de sintaxis que contenga el texto original. A continuación, reescribe el contenido completo con otras palabras (parafrasealo manteniendo intacto el significado original, los datos clave, nombres y fechas, pero logrando una redacción limpia, impecable, totalmente original y fresca en formato Markdown).
+    3. **Clasificación**: Elige estrictamente una de las siguientes categorías disponibles según su ID numérico:
+       - 1: Fútbol
+       - 2: Planea Energía
+       - 3: Otros deportes
+       - 4: Opinión
+       - 5: Circuito Provincial
 
     REGLA DE ORO DE CLASIFICACIÓN: 
     - Si el título del artículo incluye explícitamente palabras como "OPINIÓN", "Columna", "Editorial" o se trata claramente de un artículo de opinión de autor, debes asignarle obligatoriamente la categoría **4 (Opinión)**, incluso si el tema principal tratado dentro del artículo sea el fútbol o cualquier otro deporte.
 
-    Debes devolver un JSON estrictamente válido con la siguiente estructura:
-    - "resumen": Un resumen conciso, profesional y atractivo del contenido que no supere los 180 caracteres.
-    - "categoria_id": El número entero exacto (1, 2, 3, 4 o 5) correspondiente a la categoría más adecuada siguiendo la regla anterior.
-    - "es_portada": Un valor booleano (`true` o `false`). Pon `true` si consideras que es una noticia principal, destacada o de portada, y `false` si es secundaria.
+    Debes devolver un JSON estrictamente válido con la siguiente estructura exacta:
+    - "resumen": (Texto del resumen)
+    - "contenido_reescrito": (Texto completo del artículo corregido y reescrito con otras palabras en Markdown)
+    - "categoria_id": (Número entero 1, 2, 3, 4 o 5)
+    - "es_portada": (Booleano true o false)
     """
 
-    # Intentar hasta 3 veces si hay saturación de la API
-    max_reintentos = 3
-    for intento in range(max_reintentos):
-        try:
-            print(f"[*] Analizando artículo con IA (Gemini)... Intento {intento + 1}")
-            response = client.models.generate_content(
-                model='gemini-3.6-flash',
-                contents=prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    temperature=0.2,
-                ),
-            )
+    try:
+        response = client.chat.complete(
+            model="mistral-small-latest",
+            messages=[
+                {"role": "user", "content": prompt}
+            ],
+            response_format={"type": "json_object"},
+            temperature=0.4,
+        )
 
-            resultado = json.loads(response.text)
+        respuesta_ia_texto = response.choices[0].message.content
+        resultado = json.loads(respuesta_ia_texto)
 
-            categoria_id = int(resultado.get("categoria_id", 1))
-            if categoria_id not in [1, 2, 3, 4, 5]:
-                categoria_id = 1
+        categoria_id = int(resultado.get("categoria_id", 1))
+        if categoria_id not in [1, 2, 3, 4, 5]:
+            categoria_id = 1
 
-            es_portada = resultado.get("es_portada", False)
-            tipo_articulo_id = 1 if es_portada else 2
+        es_portada = resultado.get("es_portada", False)
+        tipo_articulo_id = 1 if es_portada else 2
 
-            # ⏱️ Pausa corta de cortesía (2 segundos) tras cada llamada exitosa para espaciar las peticiones
-            time.sleep(2)
+        time.sleep(1)
 
-            return {
-                "resumen": resultado.get("resumen", "Resumen no disponible."),
-                "categoria_id": categoria_id,
-                "tipo_articulo_id": tipo_articulo_id
-            }
+        return {
+            "resumen": resultado.get("resumen", "Resumen no disponible."),
+            "contenido_reescrito": resultado.get("contenido_reescrito", contenido),
+            "categoria_id": categoria_id,
+            "tipo_articulo_id": tipo_articulo_id
+        }
 
-        except Exception as e:
-            print(f"[!] Advertencia en intento {intento + 1}: {e}")
-            if intento < max_reintentos - 1:
-                tiempo_espera = (intento + 1) * 5  # Espera progresiva: 5s, luego 10s...
-                print(f"[*] Esperando {tiempo_espera} segundos antes de reintentar por saturación...")
-                time.sleep(tiempo_espera)
-            else:
-                print(f"[!] Error definitivo al procesar con la IA, usando valores por defecto.")
-
-    # Fallback si fallan todos los reintentos
-    texto_plano = contenido.replace(">", "").strip()
-    resumen_fallback = (texto_plano[:177] + "...") if len(texto_plano) > 180 else texto_plano
-    return {
-        "resumen": resumen_fallback,
-        "categoria_id": 1,
-        "tipo_articulo_id": 2
-    }
+    except Exception as e:
+        print(f"\n[IA Error - '{titulo}']: {str(e)}")
+        texto_plano = contenido.replace(">", "").strip()
+        resumen_fallback = (texto_plano[:177] + "...") if len(texto_plano) > 180 else texto_plano
+        return {
+            "resumen": resumen_fallback,
+            "contenido_reescrito": contenido,
+            "categoria_id": 1,
+            "tipo_articulo_id": 2
+        }
