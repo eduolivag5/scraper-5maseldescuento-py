@@ -15,6 +15,7 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
         "slug": slug_generado,
         "resumen": datos_ia["resumen"],
         "contenido": datos_ia["contenido_reescrito"],  # <--- Usamos el contenido reescrito por la IA
+        "badge": datos_ia["badge"],                    # <--- Incluimos el badge generado por la IA
         "publicado": True,
         "categoria": {"id": datos_ia["categoria_id"]},
         "tipoArticulo": {"id": datos_ia["tipo_articulo_id"]},
@@ -39,6 +40,7 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
             articulo_existente.get("titulo") != payload["titulo"] or
             articulo_existente.get("contenido") != payload["contenido"] or
             articulo_existente.get("resumen") != payload["resumen"] or
+            articulo_existente.get("badge") != payload["badge"] or
             articulo_existente.get("categoria", {}).get("id") != payload["categoria"]["id"] or
             articulo_existente.get("tipoArticulo", {}).get("id") != payload["tipoArticulo"]["id"] or
             (articulo_existente.get("imagen") and articulo_existente.get("imagen").get("id")) != (payload["imagen"] and payload["imagen"].get("id"))
