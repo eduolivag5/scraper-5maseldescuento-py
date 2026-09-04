@@ -5,12 +5,14 @@ from api.base_client import API_URL
 
 def subir_imagen_a_api(url_imagen, nombre_articulo):
     if not url_imagen:
+        print("DEBUG: url_imagen está vacía o es None")
         return None
 
     try:
         # Descargamos la imagen desde la URL de origen
         response_img = requests.get(url_imagen, stream=True, timeout=10)
         if response_img.status_code != 200:
+            print(f"DEBUG: Error al descargar imagen. Status code: {response_img.status_code} para URL: {url_imagen}")
             return None
 
         # Limpiamos la URL y extraemos el nombre del archivo
@@ -33,7 +35,10 @@ def subir_imagen_a_api(url_imagen, nombre_articulo):
                     return data_obj
                 if "id" in res_json_img:
                     return res_json_img
+        else:
+            print(f"DEBUG: La API devolvió error al subir imagen. Status: {response_post_img.status_code}, Response: {response_post_img.text}")
+
     except Exception as e:
-        pass
+        print(f"DEBUG EXCEPTION en subir_imagen_a_api: {str(e)}")
 
     return None

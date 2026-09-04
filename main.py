@@ -17,7 +17,9 @@ def procesar_y_guardar_noticia(item):
         # 1. Gestionar la imagen
         imagen_id = None
         if item.imagen:
+            print(f"Intentando subir imagen desde: {item.imagen}")  # Depuración
             imagen_guardada = subir_imagen_a_api(item.imagen, item.titulo)
+            print(f"Respuesta de la API de imagen: {imagen_guardada}")  # Depuración
             if isinstance(imagen_guardada, dict):
                 if "data" in imagen_guardada and isinstance(imagen_guardada["data"], dict):
                     imagen_id = imagen_guardada["data"].get("id")
