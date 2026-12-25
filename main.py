@@ -28,7 +28,7 @@ def procesar_y_guardar_noticia(item):
 
         # 2. Gestionar el artículo y generar el log con formato de color
         if imagen_id:
-            resultado = subir_articulo_a_api(item.titulo, item.contenido, item.enlace, imagen_id)
+            resultado = subir_articulo_a_api(item.titulo, item.contenido, item.enlace, imagen_id, item.secciones)
 
             if isinstance(resultado, dict):
                 estado = resultado.get("status")

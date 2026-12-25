@@ -1,24 +1,35 @@
 import requests
-from ai_service import procesar_articulo_con_ia
 from api.base_client import ARTICULOS_API_URL, generar_slug
+from categorias import clasificar_por_reglas
+
+TIPO_ARTICULO_NORMAL = 2
+LONGITUD_RESUMEN = 180
 
 
-def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id):
+def generar_resumen(contenido):
+    """Comienzo del texto original, sin marcas de cita, cortado a 180 caracteres."""
+    texto = contenido.replace(">", "").strip()
+    if len(texto) <= LONGITUD_RESUMEN:
+        return texto
+    return texto[:LONGITUD_RESUMEN - 3] + "..."
+
+
+def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, secciones=()):
     if not titulo or not contenido:
         return {"status": "error", "mensaje": "Título o contenido vacíos."}
 
     slug_generado = generar_slug(enlace_original)
-    datos_ia = procesar_articulo_con_ia(titulo, contenido)
 
+    # Se guarda tal cual viene de la web original; la categoría la deciden las reglas de categorias.py
     payload = {
         "titulo": titulo,
         "slug": slug_generado,
-        "resumen": datos_ia["resumen"],
-        "contenido": datos_ia["contenido_reescrito"],  # <--- Usamos el contenido reescrito por la IA
-        "badge": datos_ia["badge"],                    # <--- Incluimos el badge generado por la IA
+        "resumen": generar_resumen(contenido),
+        "contenido": contenido,
+        "badge": "Actualidad",
         "publicado": True,
-        "categoria": {"id": datos_ia["categoria_id"]},
-        "tipoArticulo": {"id": datos_ia["tipo_articulo_id"]},
+        "categoria": {"id": clasificar_por_reglas(titulo, contenido, secciones)},
+        "tipoArticulo": {"id": TIPO_ARTICULO_NORMAL},
         "usuario": {"id": 1},
         "imagen": {"id": imagen_id} if imagen_id else None
     }

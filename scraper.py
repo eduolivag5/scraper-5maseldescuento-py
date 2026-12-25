@@ -56,9 +56,27 @@ def convertir_a_markdown(contenedor_texto):
     return "\n".join(lineas_markdown)
 
 
+def extraer_secciones(soup_detalle):
+    """
+    La web original resalta en su menú las secciones de la noticia que se está viendo
+    (clase "current-menu-parent"). Devuelve el último tramo de sus enlaces: "opinion", "mas-deportes"...
+    """
+    secciones = []
+    for li in soup_detalle.select("li.current-menu-parent, li.current-post-ancestor"):
+        a_tag = li.find("a", href=True)
+        if not a_tag or "/noticias/" not in a_tag["href"]:
+            continue
+        seccion = a_tag["href"].rstrip("/").split("/")[-1]
+        if seccion not in secciones:
+            secciones.append(seccion)
+    return secciones
+
+
 def extraer_detalle_articulo(soup_detalle, url_noticia):
-    detalle = {"imagen": "", "contenido": ""}
+    detalle = {"imagen": "", "contenido": "", "secciones": []}
     try:
+        detalle["secciones"] = extraer_secciones(soup_detalle)
+
         section_contenido = soup_detalle.select_one("section.contenido.contenido-noticia-single")
         if not section_contenido:
             return detalle
@@ -122,7 +140,8 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
                 titulo=titulo_principal,
                 enlace=url_principal,
                 imagen=detalle["imagen"],
-                contenido=detalle["contenido"]
+                contenido=detalle["contenido"],
+                secciones=detalle["secciones"]
             )
 
         for noticia in datos_preliminares:
@@ -133,11 +152,12 @@ def extraer_todas_las_noticias(url_objetivo) -> ResultadoScraping:
                 titulo=noticia['titulo'],
                 enlace=noticia['enlace'],
                 imagen=detalle["imagen"],
-                contenido=detalle["contenido"]
+                contenido=detalle["contenido"],
+                secciones=detalle["secciones"]
             )
             resultado_global.listado.append(articulo_obj)
 
     except Exception as e:
         pass
 
-    return resultado_global
+    return resultado_global
