@@ -14,7 +14,38 @@ def generar_resumen(contenido):
     return texto[:LONGITUD_RESUMEN - 3] + "..."
 
 
-def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, secciones=()):
+class BusquedaFallida(Exception):
+    """No se ha podido saber si el artículo existe (API caída, error 5xx...)."""
+
+
+def buscar_articulo(enlace_original):
+    """
+    El artículo ya guardado con el slug de este enlace, o None si no existe.
+    Lanza BusquedaFallida si no se puede saber: así nunca se crea un duplicado por un fallo de red.
+    """
+    slug_url = f"{ARTICULOS_API_URL}/slug/{generar_slug(enlace_original)}"
+    try:
+        response = requests.get(slug_url, timeout=15)
+    except requests.RequestException as e:
+        raise BusquedaFallida(str(e)) from e
+    if response.status_code == 404:
+        return None
+    if response.status_code != 200:
+        raise BusquedaFallida(f"HTTP {response.status_code} al buscar el artículo")
+    res_json = response.json()
+    if isinstance(res_json, dict) and not res_json.get("error"):
+        return res_json.get("data")
+    return None
+
+
+def id_imagen(articulo):
+    """Id de la imagen de un artículo guardado, o None si no tiene."""
+    imagen = (articulo or {}).get("imagen")
+    return imagen.get("id") if isinstance(imagen, dict) else None
+
+
+def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, secciones=(), articulo_existente=None):
+    """Crea el artículo o, si se pasa el ya guardado (de buscar_articulo), lo actualiza solo si algo ha cambiado."""
     if not titulo or not contenido:
         return {"status": "error", "mensaje": "Título o contenido vacíos."}
 
@@ -33,18 +64,6 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, seccione
         "usuario": {"id": 1},
         "imagen": {"id": imagen_id} if imagen_id else None
     }
-    # Verificar si el artículo ya existe mediante su slug
-    articulo_existente = None
-    try:
-        slug_url = f"{ARTICULOS_API_URL}/slug/{slug_generado}"
-        response_slug = requests.get(slug_url)
-        if response_slug.status_code == 200:
-            res_json = response_slug.json()
-            if isinstance(res_json, dict) and not res_json.get("error"):
-                articulo_existente = res_json.get("data")
-    except Exception as e:
-        pass
-
     if articulo_existente:
         articulo_id = articulo_existente.get("id")
         cambiado = (
@@ -54,12 +73,12 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, seccione
             articulo_existente.get("badge") != payload["badge"] or
             articulo_existente.get("categoria", {}).get("id") != payload["categoria"]["id"] or
             articulo_existente.get("tipoArticulo", {}).get("id") != payload["tipoArticulo"]["id"] or
-            (articulo_existente.get("imagen") and articulo_existente.get("imagen").get("id")) != (payload["imagen"] and payload["imagen"].get("id"))
+            id_imagen(articulo_existente) != imagen_id
         )
 
         if cambiado:
             try:
-                response = requests.put(f"{ARTICULOS_API_URL}/{articulo_id}", json=payload)
+                response = requests.put(f"{ARTICULOS_API_URL}/{articulo_id}", json=payload, timeout=30)
                 if response.status_code == 200:
                     return {"status": "actualizado", "data": response.json()}
                 else:
@@ -67,11 +86,11 @@ def subir_articulo_a_api(titulo, contenido, enlace_original, imagen_id, seccione
             except Exception as e:
                 return {"status": "error", "mensaje": str(e)}
         else:
-            return {"status": "actualizado", "mensaje": "sin cambios necesarios"}
+            return {"status": "sin cambios"}
 
     # Crear nuevo artículo
     try:
-        response = requests.post(ARTICULOS_API_URL, json=payload)
+        response = requests.post(ARTICULOS_API_URL, json=payload, timeout=30)
         if response.status_code == 200:
             return {"status": "añadido", "data": response.json()}
         else:
